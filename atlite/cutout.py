@@ -337,16 +337,30 @@ class Cutout:
             self.coords["y"].values[-1] + self.dy / 2,
         )
 
+    @staticmethod
+    def _validate_uniform_spacing(coord: xr.DataArray, axis: str) -> None:
+        vals = np.asarray(coord.values, dtype=float)
+        if vals.size > 2:
+            diffs = np.diff(vals)
+            if not np.allclose(diffs, diffs[0], rtol=1e-4, atol=1e-5):
+                raise ValueError(
+                    f"Non-uniform spatial resolution detected along '{axis}' axis "
+                    f"(min step={diffs.min():.6g}, max step={diffs.max():.6g}). "
+                    "Cutout grid and affine transform require uniform spacing."
+                )
+
     @property
     def dx(self) -> float:
         """Spatial resolution on the x coordinates."""
         x = self.coords["x"]
+        self._validate_uniform_spacing(x, "x")
         return float(round((x[-1] - x[0]).item() / (x.size - 1), 8))
 
     @property
     def dy(self) -> float:
         """Spatial resolution on the y coordinates."""
         y = self.coords["y"]
+        self._validate_uniform_spacing(y, "y")
         return round((y[-1] - y[0]).item() / (y.size - 1), 8)  # type: ignore[no-any-return]
 
     @property
@@ -385,6 +399,8 @@ class Cutout:
             corresponding grid cells.
 
         """
+        self._validate_uniform_spacing(self.coords["x"], "x")
+        self._validate_uniform_spacing(self.coords["y"], "y")
         xs, ys = np.meshgrid(self.coords["x"], self.coords["y"])
         coords = np.asarray((np.ravel(xs), np.ravel(ys))).T
         span = (coords[self.shape[1] + 1] - coords[0]) / 2
